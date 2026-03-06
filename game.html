@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="rw">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Biyari Pro — Master Edition</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@400;500&display=swap');
+        :root { --felt: #0a5c0f; --wood: #0b6503; --gold: #0e7f0e; --bg: #0a0a0b; --ui: #111113; --border: #2a2a30; --text: #e8e4d8; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { background: var(--bg); display: flex; flex-direction: column; align-items: center; min-height: 100vh; overflow: hidden; font-family: 'DM Mono', monospace; color: var(--text); }
+        
+        #overlay { position: fixed; inset: 0; z-index: 200; background: rgba(4, 126, 12, 0.95); display: flex; align-items: center; justify-content: center; backdrop-filter: blur(10px); }
+        #overlay.hidden { display: none; }
+        .menu { text-align: center; padding: 30px; background: #0f0f11; border: 1px solid var(--border); border-radius: 20px; width: 380px; box-shadow: 0 0 30px rgba(0,0,0,0.5); }
+        .menu h1 { font-family: 'Bebas Neue', sans-serif; font-size: 45px; color: var(--gold); margin-bottom: 20px; letter-spacing: 2px; }
+        
+        .mode-select { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+        .mode-btn { padding: 10px; border: 1px solid var(--border); background: #1a1a1c; color: white; cursor: pointer; border-radius: 8px; font-size: 12px; }
+        .mode-btn.active { background: var(--gold); color: #158f05; font-weight: bold; border-color: var(--gold); }
+        
+        .name-inputs { margin-bottom: 20px; }
+        .name-input { width: 100%; padding: 12px; margin: 5px 0; background: #1a1a1c; border: 1px solid var(--border); color: white; border-radius: 10px; outline: none; transition: 0.3s; }
+        .name-input:focus { border-color: var(--gold); }
+        
+        .start-btn { display: block; width: 100%; padding: 18px; border: none; border-radius: 50px; background: var(--gold); color: #111; font-weight: bold; cursor: pointer; font-size: 16px; text-transform: uppercase; }
+
+        #hud { width: 100%; max-width: 900px; display: flex; align-items: center; justify-content: space-between; padding: 15px; margin-top: 10px; }
+        .player-box { padding: 15px; border-radius: 15px; border: 2px solid var(--border); background: var(--ui); width: 200px; text-align: center; transition: 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); position: relative; }
+        .player-box.active { border-color: var(--gold); box-shadow: 0 0 20px rgba(245,200,66,0.2); transform: scale(1.08); background: #18181b; }
+        
+        .p-label { font-size: 10px; color: #888; text-transform: uppercase; margin-bottom: 4px; display: block; }
+        .p-name { display: block; font-size: 18px; font-family: 'Bebas Neue', sans-serif; color: var(--gold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .score { font-family: 'Bebas Neue', sans-serif; font-size: 36px; line-height: 1; margin: 5px 0; }
+        
+        .ball-indicator { width: 14px; height: 14px; border-radius: 50%; display: inline-block; border: 1px solid #fff; }
+        .bi-solid { background: #e03030; }
+        .bi-stripe { background: #1a5fc8; position: relative; overflow: hidden; }
+        .bi-stripe::after { content: ""; position: absolute; left: 0; top: 4px; width: 100%; height: 5px; background: white; }
+        .bi-none { border: 1px dashed #444; }
+
+        #table-wrap { width: 92vw; max-width: 900px; aspect-ratio: 2/1; background: var(--wood); border-radius: 25px; padding: 15px; box-shadow: 0 30px 60px rgba(0,0,0,0.9); border: 4px solid #2a1506; }
+        #table-inner { width: 100%; height: 100%; background: var(--felt); position: relative; overflow: hidden; border-radius: 10px; box-shadow: inset 0 0 50px rgba(0,0,0,0.5); }
+        canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+        
+        #power-bar { width: 92vw; max-width: 900px; height: 10px; background: #1a1a1c; margin-top: 20px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+        #power-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #f5c842, #ff8c00); transition: width 0.1s; }
+        #status-msg { margin-top: 10px; color: var(--gold); font-weight: bold; font-size: 14px; letter-spacing: 1px; }
+    </style>
+</head>
+<body>
+
+<div id="overlay">
+    <div class="menu" id="menu-content">
+        <h1></h1>
+        
+        <div class="mode-select">
+            <button class="mode-btn" onclick="setMode('1P', this)">INDIVIDUAL</button>
+            <button class="mode-btn" onclick="setMode('AI', this)">VS COMPUTER</button>
+            <button class="mode-btn active" onclick="setMode('2P', this)">2 PLAYERS</button>
+        </div>
+
+        <div class="name-inputs" id="inputs-container">
+            <input type="text" id="p1name" class="name-input" placeholder="name of Player 1" maxlength="12">
+            <input type="text" id="p2name" class="name-input" placeholder="name of Player 2" maxlength="12">
+        </div>
+
+        <button class="start-btn" onclick="handleStart()">START</button>
+    </div>
+</div>
+
+<div id="hud">
+    <div class="player-box active" id="p1box">
+        <span class="p-label">Player 1</span>
+        <span id="p1disp" class="p-name">PLAYER 1</span>
+        <span id="p1score" class="score">0</span><br>
+        <span id="p1icon" class="ball-indicator bi-none"></span>
+    </div>
+    <div id="status-msg">READY?</div>
+    <div class="player-box" id="p2box">
+        <span class="p-label">Player 2</span>
+        <span id="p2disp" class="p-name">PLAYER 2</span>
+        <span id="p2score" class="score">0</span><br>
+        <span id="p2icon" class="ball-indicator bi-none"></span>
+    </div>
+</div>
+
+<div id="table-wrap"><div id="table-inner"><canvas id="c"></canvas></div></div>
+<div id="power-bar"><div id="power-fill"></div></div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const W = 1000, H = 500;
+canvas.width = W; canvas.height = H;
+
+const BR = 13, FRICTION = 0.985, PR = 32, MAX_POWER = 35;
+let balls = [], currentPlayer = 1, scores = {1:0, 2:0}, names = {1:"P1", 2:"P2"};
+let isMoving = false, isDragging = false, mousePos = {x:0, y:0}, powerPct = 0;
+let playerGroups = {1: null, 2: null}, ballPocketedInTurn = false;
+let gameMode = '2P'; // 1P, AI, 2P
+
+const POCKETS = [
+    {x:0,y:0}, {x:W/2,y:0}, {x:W,y:0},
+    {x:0,y:H}, {x:W/2,y:H}, {x:W,y:H}
+];
+
+class Ball {
+    constructor(x, y, num, isWhite=false) {
+        this.x=x; this.y=y; this.num=num; this.isWhite=isWhite;
+        this.vx=0; this.vy=0; this.inPocket=false;
+        this.color = isWhite ? '#fefefe' : (['#fefefe','#f5c842','#1a5fc8','#e03030','#7c3dbf','#e06b1a','#1a7c3d','#8b1a1a','#222'][num % 9]);
+        this.type = num === 0 ? 'white' : (num === 8 ? 'black' : (num < 8 ? 'solid' : 'stripe'));
+    }
+    draw() {
+        if (this.inPocket) return;
+        ctx.beginPath(); ctx.arc(this.x, this.y, BR, 0, Math.PI*2);
+        ctx.fillStyle = this.color; ctx.fill();
+        
+        if (this.type === 'stripe') {
+            ctx.fillStyle = 'white'; ctx.fillRect(this.x-BR, this.y-4, BR*2, 8);
+        }
+        if (!this.isWhite) {
+            ctx.fillStyle = 'white'; ctx.beginPath(); ctx.arc(this.x, this.y, 6, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = 'black'; ctx.font = 'bold 9px Arial'; ctx.textAlign='center'; ctx.fillText(this.num, this.x, this.y+3);
+        }
+    }
+    update() {
+        if (this.inPocket) return;
+        this.x += this.vx; this.y += this.vy; this.vx *= FRICTION; this.vy *= FRICTION;
+        if (Math.hypot(this.vx, this.vy) < 0.15) { this.vx = 0; this.vy = 0; }
+        
+        if (this.x < BR || this.x > W-BR) { this.vx *= -0.8; this.x = this.x < BR ? BR : W-BR; }
+        if (this.y < BR || this.y > H-BR) { this.vy *= -0.8; this.y = this.y < BR ? BR : H-BR; }
+        
+        for (let p of POCKETS) {
+            if (Math.hypot(this.x - p.x, this.y - p.y) < PR) this.pocket();
+        }
+    }
+    pocket() {
+        this.inPocket = true; this.vx = 0; this.vy = 0;
+        if (this.type === 'white') {
+            setTimeout(() => { this.x = 250; this.y = H/2; this.inPocket = false; }, 800);
+        } else if (this.type === 'black') {
+            let myGroup = playerGroups[currentPlayer];
+            let rem = balls.filter(b => !b.inPocket && b.type === myGroup).length;
+            endGame(rem === 0 ? `${names[currentPlayer]} ATSINZE!` : `${names[currentPlayer]} ATSINDWE!`);
+        } else {
+            if (!playerGroups[currentPlayer] && gameMode !== '1P') {
+                playerGroups[currentPlayer] = this.type;
+                playerGroups[currentPlayer === 1 ? 2 : 1] = this.type === 'solid' ? 'stripe' : 'solid';
+            }
+            scores[currentPlayer]++;
+            ballPocketedInTurn = true;
+            updateUI();
+        }
+    }
+}
+
+function setMode(mode, btn) {
+    gameMode = mode;
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    
+    const p2Input = document.getElementById('p2name');
+    if (mode === '1P') {
+        p2Input.style.display = 'none';
+        document.getElementById('p2box').style.opacity = '0.3';
+    } else if (mode === 'AI') {
+        p2Input.style.display = 'block';
+        p2Input.value = "COMPUTER (AI)";
+        p2Input.disabled = true;
+        document.getElementById('p2box').style.opacity = '1';
+    } else {
+        p2Input.style.display = 'block';
+        p2Input.value = "";
+        p2Input.disabled = false;
+        document.getElementById('p2box').style.opacity = '1';
+    }
+}
+
+function handleStart() {
+    names[1] = document.getElementById('p1name').value || "PLAYER 1";
+    names[2] = document.getElementById('p2name').value || (gameMode === 'AI' ? "COMPUTER" : "PLAYER 2");
+    
+    document.getElementById('p1disp').innerText = names[1];
+    document.getElementById('p2disp').innerText = names[2];
+    document.getElementById('overlay').classList.add('hidden');
+    
+    startGame();
+}
+
+function startGame() {
+    balls = [new Ball(250, H/2, 0, true)];
+    let n = 1;
+    // Racking
+    for(let r=0; r<5; r++) {
+        for(let c=0; c<=r; c++) {
+            let bNum = n++;
+            if (r === 2 && c === 1) bNum = 8;
+            else if (n-1 === 8) bNum = 15;
+            balls.push(new Ball(650+r*23, (H/2-r*13)+c*26, bNum));
+        }
+    }
+    updateUI(); loop();
+}
+
+function resolveCollisions() {
+    for (let i = 0; i < balls.length; i++) {
+        for (let j = i + 1; j < balls.length; j++) {
+            let b1 = balls[i], b2 = balls[j];
+            if (b1.inPocket || b2.inPocket) continue;
+            let dx = b2.x-b1.x, dy = b2.y-b1.y, d = Math.hypot(dx, dy);
+            if (d < BR*2) {
+                let overlap = (BR*2-d)/2, nx = dx/d, ny = dy/d;
+                b1.x -= nx*overlap; b1.y -= ny*overlap; b2.x += nx*overlap; b2.y += ny*overlap;
+                let v1n = b1.vx*nx + b1.vy*ny, v2n = b2.vx*nx + b2.vy*ny, diff = v1n-v2n;
+                if (diff > 0) { b1.vx -= diff*nx; b1.vy -= diff*ny; b2.vx += diff*nx; b2.vy += diff*ny; }
+            }
+        }
+    }
+}
+
+function updateUI() {
+    document.getElementById('p1score').innerText = scores[1];
+    document.getElementById('p2score').innerText = scores[2];
+    document.getElementById('p1icon').className = 'ball-indicator ' + (playerGroups[1] ? 'bi-'+playerGroups[1] : 'bi-none');
+    document.getElementById('p2icon').className = 'ball-indicator ' + (playerGroups[2] ? 'bi-'+playerGroups[2] : 'bi-none');
+    document.getElementById('p1box').className = currentPlayer === 1 ? 'player-box active' : 'player-box';
+    document.getElementById('p2box').className = currentPlayer === 2 ? 'player-box active' : 'player-box';
+}
+
+function runAI() {
+    if (currentPlayer !== 2 || isMoving) return;
+    setTimeout(() => {
+        let white = balls[0];
+        let targets = balls.filter(b => !b.inPocket && b.num !== 0);
+        let target = targets[Math.floor(Math.random()*targets.length)];
+        
+        let dx = target.x - white.x, dy = target.y - white.y;
+        let d = Math.hypot(dx, dy);
+        let p = 15 + Math.random() * 15;
+        
+        white.vx = (dx/d)*p; white.vy = (dy/d)*p;
+        isMoving = true; ballPocketedInTurn = false;
+        document.getElementById('status-msg').innerText = "COMPUTER THINKING...";
+    }, 1000);
+}
+
+canvas.addEventListener('mousedown', () => { 
+    if(!isMoving && !(gameMode === 'AI' && currentPlayer === 2)) isDragging = true; 
+});
+
+window.addEventListener('mouseup', () => {
+    if(isDragging) {
+        let white = balls[0], dx = mousePos.x-white.x, dy = mousePos.y-white.y;
+        let d = Math.hypot(dx, dy);
+        if (d < 10) { isDragging = false; return; }
+        let p = Math.min(d*0.08, MAX_POWER);
+        white.vx = (dx/d)*p; white.vy = (dy/d)*p;
+        isMoving = true; isDragging = false; ballPocketedInTurn = false;
+        document.getElementById('power-fill').style.width = '0%';
+    }
+});
+
+canvas.addEventListener('mousemove', e => {
+    let r = canvas.getBoundingClientRect();
+    mousePos = { x: (e.clientX-r.left)*(W/r.width), y: (e.clientY-r.top)*(H/r.height) };
+    if(isDragging) {
+        powerPct = Math.min(Math.hypot(balls[0].x-mousePos.x, balls[0].y-mousePos.y)*0.08 / MAX_POWER, 1);
+        document.getElementById('power-fill').style.width = (powerPct*100)+'%';
+    }
+});
+
+function endGame(msg) {
+    document.getElementById('menu-content').innerHTML = `<h1>GAME OVER</h1><p style='color:var(--gold);margin-bottom:20px'>${msg}</p><button class="start-btn" onclick="location.reload()">REPLAY</button>`;
+    document.getElementById('overlay').classList.remove('hidden');
+}
+
+function loop() {
+    ctx.fillStyle = '#0a5c0f'; ctx.fillRect(0,0,W,H);
+    
+    // Imyobo
+    ctx.fillStyle = '#050505'; 
+    POCKETS.forEach(p => { ctx.beginPath(); ctx.arc(p.x, p.y, PR, 0, Math.PI*4); ctx.fill(); });
+
+    // Physics
+    for(let i=0; i<3; i++) { resolveCollisions(); balls.forEach(b => b.update()); }
+    balls.forEach(b => b.draw());
+
+    // Aim Line & Cue
+    if (isDragging) {
+        let white = balls[0], dx = mousePos.x-white.x, dy = mousePos.y-white.y, angle = Math.atan2(dy, dx);
+        ctx.beginPath(); ctx.setLineDash([5, 5]); ctx.moveTo(white.x, white.y);
+        ctx.lineTo(white.x + Math.cos(angle)*200, white.y + Math.sin(angle)*200);
+        ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.stroke(); ctx.setLineDash([]);
+        
+        ctx.save(); ctx.translate(white.x, white.y); ctx.rotate(angle+Math.PI);
+        ctx.fillStyle = '#5d3a1a'; ctx.fillRect(30+(powerPct*50), -4, 250, 8);
+        ctx.fillStyle = '#f5c842'; ctx.fillRect(30+(powerPct*50), -4, 10, 8);
+        ctx.restore();
+    }
+
+    let moving = balls.some(b => Math.abs(b.vx) > 0.1 || Math.abs(b.vy) > 0.1);
+    
+    if (isMoving && !moving) {
+        isMoving = false; 
+        if (!ballPocketedInTurn && gameMode !== '1P') {
+            currentPlayer = currentPlayer === 1 ? 2 : 1;
+            document.getElementById('status-msg').innerText = names[currentPlayer].toUpperCase() + "'S TURN";
+        } else {
+            document.getElementById('status-msg').innerText = "NICE SHOT! GO AGAIN";
+        }
+        updateUI();
+        if (gameMode === 'AI' && currentPlayer === 2) runAI();
+    }
+    
+    requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
